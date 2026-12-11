@@ -9,7 +9,6 @@ package ai.metaheuristic.glr;
 
 import ai.metaheuristic.glr.token.GlrToken;
 import lombok.EqualsAndHashCode;
-import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
 import java.util.*;
@@ -126,10 +125,14 @@ public class GlrStack {
         }
 
         @EqualsAndHashCode
-        @RequiredArgsConstructor
         public static class TreeStateAsKey {
             public final SyntaxTree syntaxTree;
             public final Integer state;
+
+            public TreeStateAsKey(SyntaxTree syntaxTree, Integer state) {
+                this.syntaxTree = syntaxTree;
+                this.state = state;
+            }
         }
 
         public static List<StackItem> merge(List<StackItem> stackItems) {
@@ -137,16 +140,22 @@ public class GlrStack {
             List<StackItem> sorted = stackItems.stream().sorted().toList();
             LinkedHashMap<TreeStateAsKey, List<StackItem>> map = new LinkedHashMap<>();
             for (StackItem stackItem : sorted) {
+                if (stackItem.syntaxTree==null) {
+                    throw new IllegalStateException("(stackItem.syntaxTree==null)");
+                }
+                if (stackItem.state==null) {
+                    throw new IllegalStateException("(stackItem.state==null)");
+                }
                 map.computeIfAbsent(new TreeStateAsKey(stackItem.syntaxTree, stackItem.state), (o)->new ArrayList<>()).add(stackItem);
             }
             for (Map.Entry<TreeStateAsKey, List<StackItem>> entry : map.entrySet()) {
                 final List<StackItem> group = entry.getValue();
                 if (group.size() > 1) {
                     List<StackItem> allPrevs = group.stream().flatMap(o->o.prev.stream()).toList();
-                    result.add( new StackItem(group.get(0).syntaxTree, group.get(0).state, allPrevs));
+                    result.add( new StackItem(group.getFirst().syntaxTree, group.getFirst().state, allPrevs));
                 }
                 else {
-                    result.add(group.get(0));
+                    result.add(group.getFirst());
                 }
             }
 

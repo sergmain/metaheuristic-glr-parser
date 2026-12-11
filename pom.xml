@@ -53,30 +53,38 @@
         <dependency>
             <groupId>com.htrucker</groupId>
             <artifactId>jmorphy2-core</artifactId>
-            <version>0.2.0</version>
+            <version>0.4.0</version>
         </dependency>
         <dependency>
             <groupId>com.htrucker</groupId>
             <artifactId>jmorphy2-dicts-ru</artifactId>
-            <version>0.2.0</version>
+            <version>0.4.0</version>
         </dependency>
         <dependency>
-            <groupId>com.htrucker</groupId>
-            <artifactId>dawg</artifactId>
-            <version>0.2.0</version>
+            <groupId>tools.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <version>3.1.7</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>tools.jackson.dataformat</groupId>
+                    <artifactId>jackson-dataformat-xml</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.codehaus.woodstox</groupId>
+                    <artifactId>stax2-api</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.codehaus.woodstox</groupId>
+                    <artifactId>woodstox-core</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <dependency>
-            <groupId>org.noggit</groupId>
-            <artifactId>noggit</artifactId>
-            <version>0.8</version>
+            <groupId>org.junit.platform</groupId>
+            <artifactId>junit-platform-launcher</artifactId>
+            <version>6.1.1</version>
+            <scope>test</scope>
         </dependency>
-<!--
-        <dependency>
-            <groupId>com.google.guava</groupId>
-            <artifactId>guava</artifactId>
-            <version>18.0</version>
-        </dependency>
--->
         <dependency>
             <groupId>org.apache.commons</groupId>
             <artifactId>commons-lang3</artifactId>
@@ -96,7 +104,7 @@
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter-api</artifactId>
-            <version>5.14.3</version>
+            <version>6.1.1</version>
             <scope>test</scope>
         </dependency>
 
@@ -121,6 +129,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-enforcer-plugin</artifactId>
+                <version>3.7.0</version>
                 <executions>
                     <execution>
                         <id>enforce-maven</id>
