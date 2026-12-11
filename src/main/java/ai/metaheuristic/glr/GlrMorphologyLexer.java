@@ -63,8 +63,19 @@ public class GlrMorphologyLexer {
         }
     }
 
-    @SneakyThrows
+    // building a MorphAnalyzer loads the pymorphy2 dictionaries, that was done for every new GlrMorphologyLexer.
+    // After build() MorphAnalyzer is immutable (Tag.Storage is filled by the builders only), parse() only reads,
+    // so one instance is shared by every lexer and every thread
+    private static final class DefaultMorphAnalyzerHolder {
+        private static final MorphAnalyzer INSTANCE = createDefaultMorphAnalyzer();
+    }
+
     private static MorphAnalyzer getDefaultMorphAnalyzer() {
+        return DefaultMorphAnalyzerHolder.INSTANCE;
+    }
+
+    @SneakyThrows
+    private static MorphAnalyzer createDefaultMorphAnalyzer() {
         return new MorphAnalyzer.Builder().cacheSize(0).fileLoader(new ResourceFileLoader(DICT_PATH)).build();
     }
 

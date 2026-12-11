@@ -329,7 +329,7 @@ def format_tokens(tokens):
                 .map(Map.Entry::getValue)
                 .flatMap(Collection::stream).toList();
 
-        boolean has_goto = actions.stream().anyMatch(o->o.type().equals("G"));
+        boolean has_goto = actions.stream().anyMatch(o->o.type()==GlrEnums.ActionType.GOTO);
         int min_state = actions.stream().map(GlrLr.Action::state).filter(Objects::nonNull).min(Integer::compareTo).orElse(1000);
 
         return new SortKey(has_goto, min_state);
@@ -353,7 +353,7 @@ def format_tokens(tokens):
                     List<GlrLr.Action> actions = row.get(k);
 
                     for (GlrLr.Action action : actions) {
-                        String a = !action.type().equals("G") ? action.type() : "";
+                        String a = action.type()!=GlrEnums.ActionType.GOTO ? action.type().code : "";
                         String s = action.state() !=null ? action.state().toString() : "";
                         String r = action.ruleIndex() !=null ? action.ruleIndex().toString() : "";
                         res.add(String.format("%s%s%s", a,s,r));

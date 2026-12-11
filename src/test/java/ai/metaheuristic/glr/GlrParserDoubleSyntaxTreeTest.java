@@ -10,6 +10,8 @@ package ai.metaheuristic.glr;
 import ai.metaheuristic.glr.token.GlrToken;
 import ai.metaheuristic.glr.token.GlrWordTokenizer;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -22,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * Date: 9/20/2022
  * Time: 2:24 PM
  */
+@Execution(ExecutionMode.CONCURRENT)
 public class GlrParserDoubleSyntaxTreeTest {
 
     private static final UtilsForTesing.StringHolder STR_17 = new UtilsForTesing.StringHolder("17");
@@ -55,6 +58,8 @@ public class GlrParserDoubleSyntaxTreeTest {
         for (GlrStack.SyntaxTree syntaxTree : parsed) {
             System.out.println(GlrUtils.formatSyntaxTree(syntaxTree));
         }
-        assertEquals(2, parsed.size());
+        // one path (DAY_MONTH + YEAR_AND_NAME) must be returned exactly once
+        assertEquals(1, parsed.size());
+        assertEquals("20 декабря 2018 года", UtilsForTesing.asResultString(parsed.getFirst()));
     }
 }

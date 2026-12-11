@@ -8,7 +8,6 @@
 package ai.metaheuristic.glr;
 
 import ai.metaheuristic.glr.token.GlrToken;
-import lombok.EqualsAndHashCode;
 import org.jspecify.annotations.Nullable;
 
 import java.util.*;
@@ -106,7 +105,7 @@ public class GlrStack {
 
                 // # TODO: probably assert that only 1 goto action and it is 'G'
                 for (GlrLr.Action gotoAction : gotoActions ) {
-                    if ("G".equals(gotoAction.type())) {
+                    if (gotoAction.type()==GlrEnums.ActionType.GOTO) {
                         List<SyntaxTree> tree = path.size()<2 ? List.of() : path.subList(1, path.size()).stream().map(o->o.syntaxTree).filter(Objects::nonNull).collect(Collectors.toList());
                         SyntaxTree syntaxTree = new SyntaxTree(rule.leftSymbol(), null, rule.index(), tree);
                         if (reduceValidator ==null || reduceValidator.apply(syntaxTree)){
@@ -124,22 +123,14 @@ public class GlrStack {
             return new StackItem(syntaxTree, state, List.of(this));
         }
 
-        @EqualsAndHashCode
-        public static class TreeStateAsKey {
-            public final SyntaxTree syntaxTree;
-            public final Integer state;
-
-            public TreeStateAsKey(SyntaxTree syntaxTree, Integer state) {
-                this.syntaxTree = syntaxTree;
-                this.state = state;
-            }
-        }
+        public record TreeStateAsKey(SyntaxTree syntaxTree, Integer state) {}
 
         public static List<StackItem> merge(List<StackItem> stackItems) {
             List<StackItem> result = new ArrayList<>();
-            List<StackItem> sorted = stackItems.stream().sorted().toList();
+            // LinkedHashMap groups by itself and keeps the order of first occurrence, a sorted input isn't needed.
+            // The removed sort was a no-op anyway: merge() gets shifted nodes, their trees are leaves with ruleIndex==null, so compareTo() is always 0
             LinkedHashMap<TreeStateAsKey, List<StackItem>> map = new LinkedHashMap<>();
-            for (StackItem stackItem : sorted) {
+            for (StackItem stackItem : stackItems) {
                 if (stackItem.syntaxTree==null) {
                     throw new IllegalStateException("(stackItem.syntaxTree==null)");
                 }

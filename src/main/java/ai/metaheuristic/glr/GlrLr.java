@@ -12,6 +12,8 @@ import org.jspecify.annotations.Nullable;
 import java.util.*;
 import java.util.stream.Collectors;
 
+import static ai.metaheuristic.glr.GlrEnums.ActionType.*;
+
 /**
  * @author Sergio Lissner
  * Date: 9/10/2022
@@ -31,7 +33,7 @@ public class GlrLr {
             }
         }
     public record State(int index, List<Item> itemset, Map<String, Set<Integer>> followDict, @Nullable Integer parentStateIndex, @Nullable String parentLookahead) {}
-    public record Action(String type, @Nullable Integer state, @Nullable Integer ruleIndex) {}
+    public record Action(GlrEnums.ActionType type, @Nullable Integer state, @Nullable Integer ruleIndex) {}
 
     public static List<LinkedHashMap<String, List<Action>>> generateActionGotoTable(GlrGrammar grammar) {
         List<LinkedHashMap<String, List<Action>>> result = new ArrayList<>();
@@ -47,13 +49,13 @@ public class GlrLr {
                 GlrGrammar.Rule rule = grammar.rules.get(item.ruleIndex);
                 if (item.dotPosition == rule.rightSymbols().size()) {
                     if ("@".equals(rule.leftSymbol())) {
-                        actions.computeIfAbsent(GlrConsts.END_OF_TOKEN_LIST, o->new ArrayList<>()).add(new Action("A", null, null));
+                        actions.computeIfAbsent(GlrConsts.END_OF_TOKEN_LIST, o->new ArrayList<>()).add(new Action(ACCEPT, null, null));
                     }
                     else {
                         for (String follower : followers.get(rule.leftSymbol())) {
-                            actions.computeIfAbsent(follower, o->new ArrayList<>()).add(new Action("R", null, item.ruleIndex));
+                            actions.computeIfAbsent(follower, o->new ArrayList<>()).add(new Action(REDUCE, null, item.ruleIndex));
                         }
-                        actions.computeIfAbsent(GlrConsts.END_OF_TOKEN_LIST, o->new ArrayList<>()).add(new Action("R", null, item.ruleIndex));
+                        actions.computeIfAbsent(GlrConsts.END_OF_TOKEN_LIST, o->new ArrayList<>()).add(new Action(REDUCE, null, item.ruleIndex));
                     }
                 }
             }
@@ -65,10 +67,10 @@ public class GlrLr {
                 for (Integer stateIndex : stateIndexes) {
                     State childState = states.get(stateIndex);
                     if (followers.containsKey(lookahead)) {
-                        actions.computeIfAbsent(lookahead, o->new ArrayList<>()).add(new Action("G", childState.index, null));
+                        actions.computeIfAbsent(lookahead, o->new ArrayList<>()).add(new Action(GOTO, childState.index, null));
                     }
                     else{
-                        actions.computeIfAbsent(lookahead, o->new ArrayList<>()).add(new Action("S", childState.index, null));
+                        actions.computeIfAbsent(lookahead, o->new ArrayList<>()).add(new Action(SHIFT, childState.index, null));
                     }
                 }
             }
@@ -85,7 +87,7 @@ public class GlrLr {
         LinkedHashMap<List<Item>, State> stateByItemset = new LinkedHashMap<>();
         List<Item> firstItemset = closure(List.of(EMPTY_ITEM), grammar);
         firstItemset = firstItemset.stream().sorted(Comparator.comparingInt(Item::ruleIndex)).collect(Collectors.toList());
-        LinkedList<StackRec> stack = new LinkedList<>();
+        ArrayDeque<StackRec> stack = new ArrayDeque<>();
         stack.add(new StackRec(null, null, firstItemset));
 
         while (!stack.isEmpty()) {
@@ -110,7 +112,6 @@ public class GlrLr {
             if (parentStateIndex!=null) {
                 states.get(parentStateIndex).followDict.computeIfAbsent(parentLookahead, (o)->new HashSet<>()).add(state.index);
             }
-            int i=0;
             for (Follows follows : follow(state.itemset, grammar)){
                 String lookahead = follows.lookahead;
                 LinkedList<GlrLr.Item> itemset1 = GlrLr.uniqueAndSorted(follows.item);
@@ -154,6 +155,9 @@ public class GlrLr {
 
         public LinkedHashSet<String> getFollowers(String symbol, @Nullable LinkedHashSet<String> seenSymbolsTemp, GlrGrammar grammar) {
             LinkedHashSet<String> seenSymbols = seenSymbolsTemp!=null ? seenSymbolsTemp : new LinkedHashSet<>();
+            // a symbol is marked as seen before its rules are walked - without it A -> B -> A recurses without end
+            // and every rule which ends with the symbol walks the same left symbol again
+            seenSymbols.add(symbol);
             LinkedHashSet<String> result = new LinkedHashSet<>();
             for (GlrGrammar.Rule rule : grammar.rules) {
 //                if isinstance(rule, set):  # TODO: remove workaround

@@ -26,10 +26,14 @@ import static java.util.regex.Pattern.*;
  * Time: 9:58 PM
  */
 public class GlrSimpleRegexTokenizer implements GlrTokenizer {
+    private record SymbolGroup(String symbol, int group) {}
+
     private final Pattern re;
     private final LinkedHashSet<String> discardSymbols;
     private final LinkedHashSet<String> symbols;
     private final LinkedHashSet<String> allSymbols = new LinkedHashSet<>();
+    // index of the named group of every symbol, in the order of allSymbols
+    private final List<SymbolGroup> symbolGroups;
 
     public GlrSimpleRegexTokenizer(
             LinkedHashMap<String, String> symbolRegexDict, @Nullable List<String> discardSymbols) {
@@ -55,26 +59,33 @@ public class GlrSimpleRegexTokenizer implements GlrTokenizer {
         this.symbols = symbolRegexDict.keySet().stream().filter(o -> !this.discardSymbols.contains(o)).collect(Collectors.toCollection(LinkedHashSet::new));
         this.allSymbols.addAll(this.discardSymbols);
         this.allSymbols.addAll(this.symbols);
-    }
-
-    private Stream<String> getParserRulesKeys() {
-        return allSymbols.stream();
+        final Map<String, Integer> namedGroups = this.re.namedGroups();
+        this.symbolGroups = this.allSymbols.stream().map(o -> new SymbolGroup(o, namedGroups.get(o))).toList();
     }
 
     public List<GlrToken> tokenize(String text) {
         List<GlrToken> items = new ArrayList<>();
         int pos = 0;
 
+        // one matcher for the whole text. region(pos, ...) keeps the semantic of matching against text.substring(pos) -
+        // '^', '\b' and look-behind don't see the text before pos - without copying the rest of the text for every token
+        final Matcher m = re.matcher(text);
         while (true) {
-            final String subText = text.substring(pos);
-            Matcher m = re.matcher(subText);
+            m.region(pos, text.length());
             if (!m.find()) {
                 break;
             }
-            int currPos = pos;
-            pos += m.end();
+            pos = m.end();
 
-            String tokname = getParserRulesKeys().filter(name -> m.group(name) != null).findFirst().orElse(null);
+            String tokname = null;
+            int tokgroup = -1;
+            for (SymbolGroup symbolGroup : symbolGroups) {
+                if (m.start(symbolGroup.group) != -1) {
+                    tokname = symbolGroup.symbol;
+                    tokgroup = symbolGroup.group;
+                    break;
+                }
+            }
 
             if (this.discardSymbols.contains(tokname)) {
                 continue;
@@ -82,14 +93,8 @@ public class GlrSimpleRegexTokenizer implements GlrTokenizer {
             if (tokname == null) {
                 throw new RuntimeException("Can't find any group, name: ");
             }
-            String tokvalue;
-            try {
-                tokvalue = m.group(tokname);
-            }
-            catch (Exception e) {
-                throw new RuntimeException("No such group: " + tokname, e);
-            }
-            items.add(new GlrToken(tokname, tokvalue, new GlrTextTokenPosition(currPos + m.start(), currPos + m.end()), tokvalue, null));
+            String tokvalue = m.group(tokgroup);
+            items.add(new GlrToken(tokname, tokvalue, new GlrTextTokenPosition(m.start(), m.end()), tokvalue, null));
         }
         items.add(new GlrToken(GlrConsts.END_OF_TOKEN_LIST, "", new GlrTextTokenPosition(text.length(), -1), "", null));
 

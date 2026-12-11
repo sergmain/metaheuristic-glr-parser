@@ -16,6 +16,17 @@ import org.jspecify.annotations.Nullable;
  */
 public class GlrEnums {
 
+    // python's version used one-letter strings as action types, 'code' is that letter
+    public enum ActionType {
+        SHIFT("S"), REDUCE("R"), ACCEPT("A"), GOTO("G");
+
+        public final String code;
+
+        ActionType(String code) {
+            this.code = code;
+        }
+    }
+
     public enum Labels {
         gram("gram", true),
         reg_l_all("reg-l-all", false),

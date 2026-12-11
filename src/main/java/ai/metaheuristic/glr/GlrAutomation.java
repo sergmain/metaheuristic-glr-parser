@@ -24,6 +24,8 @@ public class GlrAutomation {
 
     public final GlrParser parser;
     private final GlrGrammar grammar;
+    // [ruleIndex] - the rule has at least one label value to check
+    private final boolean[] rulesWithLabels;
 
     public GlrAutomation( String grammarText, String start) {
         this(grammarText, start, 0);
@@ -32,6 +34,19 @@ public class GlrAutomation {
     public GlrAutomation( String grammarText, String start, int log_level) {
         this.grammar = GlrGrammarParser.parse(grammarText, start);
         this.parser = new GlrParser(grammar, log_level);
+        this.rulesWithLabels = initRulesWithLabels(grammar);
+    }
+
+    // a rule without any label value is always valid. Knowing it upfront spares collecting every token
+    // of the reduced subtree on every reduction of such a rule
+    private static boolean[] initRulesWithLabels(GlrGrammar grammar) {
+        boolean[] result = new boolean[grammar.rules.size()];
+        for (int i = 0; i < result.length; i++) {
+            final List<Map<String, List<Object>>> params = grammar.rules.get(i).params();
+            result[i] = params!=null && params.stream()
+                    .anyMatch(p -> p!=null && p.values().stream().anyMatch(v -> v!=null && !v.isEmpty()));
+        }
+        return result;
     }
 
     private static void collectChildren(LinkedHashSet<GlrToken> list, GlrStack.SyntaxTree syntaxTree) {
@@ -45,8 +60,11 @@ public class GlrAutomation {
         }
     }
 
-    private static boolean validator(GlrGrammar grammar, GlrStack.SyntaxTree syntaxTree) {
+    private static boolean validator(GlrGrammar grammar, boolean[] rulesWithLabels, GlrStack.SyntaxTree syntaxTree) {
         if (syntaxTree.ruleIndex() == null) {
+            return true;
+        }
+        if (!rulesWithLabels[syntaxTree.ruleIndex()]) {
             return true;
         }
         GlrGrammar.Rule rule = grammar.rules.get(syntaxTree.ruleIndex());
@@ -93,7 +111,7 @@ public class GlrAutomation {
     }
 
     private List<GlrStack.SyntaxTree> parse(List<GlrToken> tokens, boolean fullMath) {
-        return parser.parse(tokens, fullMath, (syntaxTree) -> validator(grammar, syntaxTree));
+        return parser.parse(tokens, fullMath, (syntaxTree) -> validator(grammar, rulesWithLabels, syntaxTree));
     }
 }
 

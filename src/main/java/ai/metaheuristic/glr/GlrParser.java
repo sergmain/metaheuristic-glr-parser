@@ -14,6 +14,8 @@ import java.util.*;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import static ai.metaheuristic.glr.GlrEnums.ActionType.*;
+
 /**
  * @author Sergio Lissner
  * Date: 9/10/2022
@@ -46,7 +48,11 @@ public class GlrParser {
     }
 
     public record NodeAndAction(GlrStack.StackItem node, GlrLr.Action action) {}
-    public List<NodeAndAction> getByActionType(List<GlrStack.StackItem> nodes, GlrToken token, String actionType) {
+
+    // StackItem doesn't override equals(), so a node is compared by identity
+    private record ReducedNode(GlrStack.StackItem node, int ruleIndex) {}
+
+    public List<NodeAndAction> getByActionType(List<GlrStack.StackItem> nodes, GlrToken token, GlrEnums.ActionType actionType) {
         List<NodeAndAction> result = new ArrayList<>();
         for (GlrStack.StackItem node : nodes) {
             if (node.state==null) {
@@ -57,7 +63,7 @@ public class GlrParser {
                 continue;
             }
             for (GlrLr.Action action : nodeActions) {
-                if (action.type().equals(actionType)) {
+                if (action.type()==actionType) {
                     result.add(new NodeAndAction(node, action));
                 }
             }
@@ -87,6 +93,7 @@ public class GlrParser {
             List<? extends GlrToken> reduceByTokensParams, boolean fullMath, @Nullable Function<GlrStack.SyntaxTree, Boolean> reduceValidator) {
 
         List<GlrStack.StackItem> acceptedNodes = new ArrayList<>();
+        final GlrToken endOfTokenList = new GlrToken(GlrConsts.END_OF_TOKEN_LIST);
 
         List<GlrStack.StackItem> current = fullMath
                 ? new ArrayList<>(List.of(GlrStack.StackItem.startNew()))
@@ -107,20 +114,27 @@ public class GlrParser {
                 // # If not full match on each token we assume rule may start or end
                 current.add(GlrStack.StackItem.startNew());
                 if (!GlrConsts.END_OF_TOKEN_LIST.equals(token.symbol)) {
-                    reduceByTokens.add(new GlrToken(GlrConsts.END_OF_TOKEN_LIST));
+                    reduceByTokens.add(endOfTokenList);
                 }
             }
 
+            // reducing a node by a rule gives the same result for any lookahead. Without this set a node reduced
+            // by the token's lookahead is reduced again by END_OF_TOKEN_LIST, and that second, identical branch of
+            // the stack ends up as a duplicated syntax tree in the result
+            final Set<ReducedNode> alreadyReduced = new HashSet<>();
             for (GlrToken reduceByToken : reduceByTokens) {
                 List<GlrStack.StackItem> processReduceNodes = new ArrayList<>(current);
                 while (!processReduceNodes.isEmpty()) {
                     List<GlrStack.StackItem> newReduceNodes = new ArrayList<>();
-                    for (NodeAndAction r : getByActionType(processReduceNodes, reduceByToken, "R")) {
+                    for (NodeAndAction r : getByActionType(processReduceNodes, reduceByToken, REDUCE)) {
                         GlrStack.StackItem node = r.node;
                         GlrLr.Action action = r.action;
 
                         if (action.ruleIndex() == null) {
                             throw new IllegalStateException("(action.ruleIndex()==null)");
+                        }
+                        if (!alreadyReduced.add(new ReducedNode(node, action.ruleIndex()))) {
+                            continue;
                         }
                         GlrGrammar.Rule rule = grammar.rules.get(action.ruleIndex());
                         // - REDUCE: (word.10) by (#11: Symbol =
@@ -134,14 +148,14 @@ public class GlrParser {
                     processReduceNodes = newReduceNodes;
                     current.addAll(newReduceNodes);
                 }
-                for (NodeAndAction nodeAndAction : getByActionType(current, reduceByToken, "A")) {
+                for (NodeAndAction nodeAndAction : getByActionType(current, reduceByToken, ACCEPT)) {
                     GlrStack.StackItem node = nodeAndAction.node;
                     logList(1, "- ACCEPT: (%s)", ()->List.of(node));
                     acceptedNodes.add(node);
                 }
             }
             List<GlrStack.StackItem> shiftedNodes = new ArrayList<>();
-            final List<NodeAndAction> list = getByActionType(current, token, "S");
+            final List<NodeAndAction> list = getByActionType(current, token, SHIFT);
             for (NodeAndAction nodeAndAction : list) {
                 GlrStack.StackItem node = nodeAndAction.node;
                 GlrLr.Action action = nodeAndAction.action;
@@ -152,14 +166,12 @@ public class GlrParser {
                 logList(1, "- SHIFT: (%s) to (%s)  =>  %s", ()->List.of(node, action.state(), shiftedNode));
                 shiftedNodes.add(shiftedNode);
             }
-            current = shiftedNodes;
-            current = new LinkedList<>(GlrStack.StackItem.merge(current));
+            current = GlrStack.StackItem.merge(shiftedNodes);
             log(1, "\n- STACK:");
             for (GlrStack.StackItem node : current) {
-                final String path = GlrUtils.formatStackItem(node, "    ");
-                logList(1, "    %s", ()->List.of(path));
+                // formatStackItem() walks every path of the stack down to its bottom - only when the log is on
+                logList(1, "    %s", ()->List.of(GlrUtils.formatStackItem(node, "    ")));
             }
-            int i=0;
         }
         log(1, "\n--------------------\nACCEPTED:");
         for (GlrStack.StackItem node : acceptedNodes) {

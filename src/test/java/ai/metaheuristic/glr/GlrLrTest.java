@@ -9,6 +9,8 @@ package ai.metaheuristic.glr;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
@@ -22,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
  * Date: 9/12/2022
  * Time: 2:08 PM
  */
+@Execution(ExecutionMode.CONCURRENT)
 public class GlrLrTest {
 
     @Test
@@ -127,6 +130,23 @@ public class GlrLrTest {
 
         String actual = UtilsForTesing.actionTableAsString(actionTable);
         assertEquals(expected, actual);
+    }
+
+    @Test
+    public void test_58_followersOfMutualTailRecursion() {
+        // A ends with B, B ends with A
+        GlrGrammar grammar = new GlrGrammar(
+                new GlrGrammar.Rule(0, "@", List.of("S"), false, null, 1.0),
+                new GlrGrammar.Rule(1, "S", List.of("A", "end"), false, null, 1.0),
+                new GlrGrammar.Rule(2, "A", List.of("x", "B"), false, null, 1.0),
+                new GlrGrammar.Rule(3, "B", List.of("y", "A"), false, null, 1.0),
+                new GlrGrammar.Rule(4, "B", List.of("z"), false, null, 1.0)
+        );
+
+        // a symbol already being expanded isn't expanded again, so A -> B -> A stops
+        GlrLr.GenerateFollowers generateFollowers = new GlrLr.GenerateFollowers(grammar);
+        assertEquals(List.of("end"), List.copyOf(generateFollowers.followers.get("A")));
+        assertEquals(List.of("end"), List.copyOf(generateFollowers.followers.get("B")));
     }
 
 

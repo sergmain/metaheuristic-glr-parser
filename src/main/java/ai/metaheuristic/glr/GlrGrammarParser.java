@@ -8,7 +8,6 @@
 package ai.metaheuristic.glr;
 
 import ai.metaheuristic.glr.token.GlrSimpleRegexTokenizer;
-import ai.metaheuristic.glr.utils.ThreadUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.*;
@@ -75,11 +74,14 @@ public class GlrGrammarParser {
             new Rule(12,"Symbol", List.of(SYMBOL_RAW_RIGHT_SYMBOLS), false, null, 1.0)
     );
 
-    private static final ThreadUtils.CommonThreadLocker<GlrParser> LOCKER =
-            new ThreadUtils.CommonThreadLocker<>(()->new GlrParser(GLR_BASE_GRAMMAR, 0));
+    // GlrParser.parse() keeps its state in locals, so one parser of the base grammar serves every thread.
+    // The holder class gives lazy, thread-safe init without taking a read lock on every grammar parse
+    private static final class BaseGrammarParserHolder {
+        private static final GlrParser PARSER = new GlrParser(GLR_BASE_GRAMMAR, 0);
+    }
 
     private static GlrParser getGlrParser() {
-        return LOCKER.get();
+        return BaseGrammarParserHolder.PARSER;
     }
 
     public static GlrGrammar parse(String grammar) {

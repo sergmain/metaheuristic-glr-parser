@@ -36,7 +36,7 @@ public class UtilsForTesing {
             String line = String.format("%02d = {", i);
             List<String> ss = new ArrayList<>();
             for (Map.Entry<String, List<GlrLr.Action>> en : t.entrySet()) {
-                String as = en.getValue().stream().map(o-> "Action(type='" + o.type() + "', state=" +
+                String as = en.getValue().stream().map(o-> "Action(type='" + o.type().code + "', state=" +
                                                            (o.state()==null ? "None" : o.state().toString()) + ", ruleIndex=" + (o.ruleIndex() == null?"None":o.ruleIndex().toString()) + ")").collect(Collectors.joining(", "));
                 String s = "'"+en.getKey()+"': [" + as +"]";
                 ss.add(s);
