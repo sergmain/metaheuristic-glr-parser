@@ -99,7 +99,7 @@ public class GlrStack {
             List<StackItem> result = new ArrayList<>();
             int depth = rule.rightSymbols().size();
             for (List<StackItem> path : pop(depth)) {
-                final Integer stateIdx = path.get(0).state;
+                final Integer stateIdx = path.getFirst().state;
                 if (stateIdx==null) {
                     throw new IllegalStateException("(stateIdx==null)");
                 }
@@ -111,7 +111,7 @@ public class GlrStack {
                         List<SyntaxTree> tree = path.size()<2 ? List.of() : path.subList(1, path.size()).stream().map(o->o.syntaxTree).filter(Objects::nonNull).collect(Collectors.toList());
                         SyntaxTree syntaxTree = new SyntaxTree(rule.leftSymbol(), null, rule.index(), tree);
                         if (reduceValidator ==null || reduceValidator.apply(syntaxTree)){
-                            var newHead = new StackItem(syntaxTree, gotoAction.state(), List.of(path.get(0)));
+                            var newHead = new StackItem(syntaxTree, gotoAction.state(), List.of(path.getFirst()));
                             result.add(newHead);
                         }
                     }
