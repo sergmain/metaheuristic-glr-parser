@@ -10,10 +10,11 @@ package ai.metaheuristic.glr;
 import ai.metaheuristic.glr.token.GlrToken;
 import lombok.EqualsAndHashCode;
 import lombok.RequiredArgsConstructor;
-import javax.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.*;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * @author Sergio Lissner
@@ -107,7 +108,7 @@ public class GlrStack {
                 // # TODO: probably assert that only 1 goto action and it is 'G'
                 for (GlrLr.Action gotoAction : gotoActions ) {
                     if ("G".equals(gotoAction.type())) {
-                        List<SyntaxTree> tree = path.size()<2 ? List.of() : path.subList(1, path.size()).stream().map(o->o.syntaxTree).filter(Objects::nonNull).toList();
+                        List<SyntaxTree> tree = path.size()<2 ? List.of() : path.subList(1, path.size()).stream().map(o->o.syntaxTree).filter(Objects::nonNull).collect(Collectors.toList());
                         SyntaxTree syntaxTree = new SyntaxTree(rule.leftSymbol(), null, rule.index(), tree);
                         if (reduceValidator ==null || reduceValidator.apply(syntaxTree)){
                             var newHead = new StackItem(syntaxTree, gotoAction.state(), List.of(path.get(0)));

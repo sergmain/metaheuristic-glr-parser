@@ -5,7 +5,7 @@
  *
  */
 
-@ParametersAreNonnullByDefault
+@NullMarked
 package ai.metaheuristic.some;
 
-import javax.annotation.ParametersAreNonnullByDefault;
+import org.jspecify.annotations.NullMarked;

@@ -7,7 +7,7 @@
 
 package ai.metaheuristic.glr;
 
-import javax.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.*;
 import java.util.stream.Collectors;

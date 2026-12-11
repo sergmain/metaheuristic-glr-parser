@@ -5,7 +5,7 @@
  *
  */
 
-@ParametersAreNonnullByDefault
+@NullMarked
 package ai.metaheuristic.glr.token;
 
-import javax.annotation.ParametersAreNonnullByDefault;
+import org.jspecify.annotations.NullMarked;

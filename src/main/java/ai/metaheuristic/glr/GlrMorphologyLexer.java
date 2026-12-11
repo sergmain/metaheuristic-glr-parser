@@ -14,7 +14,7 @@ import company.evo.jmorphy2.ParsedWord;
 import company.evo.jmorphy2.ResourceFileLoader;
 import lombok.SneakyThrows;
 
-import javax.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;

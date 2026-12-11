@@ -10,7 +10,7 @@ package ai.metaheuristic.glr;
 import ai.metaheuristic.glr.exceptions.GlrLabelRegexException;
 import ai.metaheuristic.glr.token.GlrToken;
 
-import javax.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
@@ -51,6 +51,9 @@ public class GlrLabels {
             return false;
         }
         final String inputTerm = labelCheck.tokens.get(labelCheck.i).inputTerm;
+        if (inputTerm==null || inputTerm.isEmpty()) {
+            return false;
+        }
         Matcher m = patterns.computeIfAbsent(labelCheck.value,
                 GlrLabels::compilePattern).matcher(inputTerm);
         final boolean b = m.find();

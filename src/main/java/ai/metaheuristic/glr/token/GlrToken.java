@@ -11,7 +11,7 @@ import ai.metaheuristic.glr.GlrTokenPosition;
 import company.evo.jmorphy2.Tag;
 import lombok.ToString;
 
-import javax.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Sergio Lissner

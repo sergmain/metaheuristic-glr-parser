@@ -11,7 +11,7 @@ import ai.metaheuristic.glr.GlrConsts;
 import ai.metaheuristic.glr.GlrTokenizer;
 import ai.metaheuristic.glr.exceptions.GlrTokenizerException;
 
-import javax.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
