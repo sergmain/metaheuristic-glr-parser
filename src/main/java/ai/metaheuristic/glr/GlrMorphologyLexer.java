@@ -83,7 +83,7 @@ public class GlrMorphologyLexer {
     private String normal(String word) {
         List<ParsedWord> morphed = morph.parse(word);
         if (!morphed.isEmpty()) {
-            return morphed.get(0).normalForm;
+            return morphed.getFirst().normalForm;
         }
         return word;
     }
@@ -106,14 +106,14 @@ public class GlrMorphologyLexer {
                 if (tokenStrValue!=null) {
                     List<ParsedWord> morphed = morph.parse(tokenStrValue);
                     if (!morphed.isEmpty()) {
-                        final ParsedWord parsedWord = morphed.get(0);
+                        final ParsedWord parsedWord = morphed.getFirst();
                         String value = parsedWord.normalForm;
                         final String symbol;
                         if (this.dictionary.containsKey(value)) {
                             symbol = dictionary.get(value);
                         }
                         else {
-                            final Grammeme pos = morphed.get(0).tag.POS;
+                            final Grammeme pos = morphed.getFirst().tag.POS;
                             final String tag = pos != null ? mappingFunc.apply(pos.value) : null;
                             symbol = tag != null ? tag : token.symbol;
                         }
@@ -146,7 +146,7 @@ public class GlrMorphologyLexer {
 
     private static List<GlrToken> checkEndingOfListPresent(List<GlrToken> tokensOrigin) {
         List<GlrToken> tokens;
-        if (!tokensOrigin.get(tokensOrigin.size() - 1).symbol.equals(GlrConsts.END_OF_TOKEN_LIST)) {
+        if (!tokensOrigin.getLast().symbol.equals(GlrConsts.END_OF_TOKEN_LIST)) {
             tokens = new ArrayList<>(tokensOrigin.size() + 10);
             tokens.addAll(tokensOrigin);
             tokens.add(new GlrToken(GlrConsts.END_OF_TOKEN_LIST));

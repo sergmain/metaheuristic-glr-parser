@@ -10,9 +10,13 @@ package ai.metaheuristic.glr;
 import ai.metaheuristic.glr.token.GlrToken;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -26,6 +30,13 @@ public class GlrAutomation {
     private final GlrGrammar grammar;
     // [ruleIndex] - the rule has at least one label value to check
     private final boolean[] rulesWithLabels;
+    // the regexes of this grammar's 'regex' labels, compiled when the automation is built. A small map local to the
+    // automation instead of the global cache in GlrLabels: its key set is closed - exactly the grammar's regexes - so
+    // nothing is ever evicted or compiled later, and after the constructor it is only read (no lock, no CAS).
+    // An invalid regex now fails the constructor instead of the first parse() which reaches it
+    private final LinkedHashMap<String, Pattern> regexes;
+    // GlrLabels.LABELS_CHECK with 'regex' bound to the precompiled patterns
+    private final Map<String, Function<GlrLabels.LabelCheck, Boolean>> labelChecks;
 
     public GlrAutomation( String grammarText, String start) {
         this(grammarText, start, 0);
@@ -35,6 +46,36 @@ public class GlrAutomation {
         this.grammar = GlrGrammarParser.parse(grammarText, start);
         this.parser = new GlrParser(grammar, log_level);
         this.rulesWithLabels = initRulesWithLabels(grammar);
+        this.regexes = compileRegexes(grammar);
+        this.labelChecks = initLabelChecks(regexes);
+    }
+
+    private static LinkedHashMap<String, Pattern> compileRegexes(GlrGrammar grammar) {
+        final LinkedHashMap<String, Pattern> result = new LinkedHashMap<>();
+        for (GlrGrammar.Rule rule : grammar.rules) {
+            if (rule.params()==null) {
+                continue;
+            }
+            for (Map<String, List<Object>> params : rule.params()) {
+                final List<Object> regexValues = params==null ? null : params.get(GlrEnums.Labels.regex.label);
+                if (regexValues==null) {
+                    continue;
+                }
+                for (Object regexValue : regexValues) {
+                    if (regexValue instanceof String regex) {
+                        result.computeIfAbsent(regex, GlrLabels::compilePattern);
+                    }
+                }
+            }
+        }
+        return result;
+    }
+
+    private static Map<String, Function<GlrLabels.LabelCheck, Boolean>> initLabelChecks(Map<String, Pattern> regexes) {
+        final Map<String, Function<GlrLabels.LabelCheck, Boolean>> result = new HashMap<>(GlrLabels.LABELS_CHECK);
+        result.put(GlrEnums.Labels.regex.label,
+                labelCheck -> labelCheck.value()!=null && GlrLabels.regex_label(regexes.get(labelCheck.value()), labelCheck));
+        return result;
     }
 
     // a rule without any label value is always valid. Knowing it upfront spares collecting every token
@@ -60,7 +101,8 @@ public class GlrAutomation {
         }
     }
 
-    private static boolean validator(GlrGrammar grammar, boolean[] rulesWithLabels, GlrStack.SyntaxTree syntaxTree) {
+    private static boolean validator(GlrGrammar grammar, boolean[] rulesWithLabels,
+                                     Map<String, Function<GlrLabels.LabelCheck, Boolean>> labelChecks, GlrStack.SyntaxTree syntaxTree) {
         if (syntaxTree.ruleIndex() == null) {
             return true;
         }
@@ -95,7 +137,7 @@ public class GlrAutomation {
                         return false;
                     }
                     GlrLabels.LabelCheck labelCheck = new GlrLabels.LabelCheck(labelValueStr, tokens, i);
-                    boolean ok = GlrLabels.LABELS_CHECK.getOrDefault(labelKey, (v)->false).apply(labelCheck);
+                    boolean ok = labelChecks.getOrDefault(labelKey, (v)->false).apply(labelCheck);
                     if (!ok) {
                         // #print 'Label failed: %s=%s for #%s in %s' % (labelKey, labelValue, i, tokens)
                         return false;
@@ -111,7 +153,7 @@ public class GlrAutomation {
     }
 
     private List<GlrStack.SyntaxTree> parse(List<GlrToken> tokens, boolean fullMath) {
-        return parser.parse(tokens, fullMath, (syntaxTree) -> validator(grammar, rulesWithLabels, syntaxTree));
+        return parser.parse(tokens, fullMath, (syntaxTree) -> validator(grammar, rulesWithLabels, labelChecks, syntaxTree));
     }
 }
 

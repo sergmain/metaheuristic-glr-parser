@@ -21,6 +21,7 @@ import static ai.metaheuristic.glr.GlrEnums.ActionType.*;
  */
 public class GlrLr {
     public static final Item EMPTY_ITEM = new Item(0, 0);
+    public static final Action[] NO_ACTIONS = new Action[0];
 
     public record Item(int ruleIndex, int dotPosition) implements Comparable<Item> {
         @Override

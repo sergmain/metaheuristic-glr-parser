@@ -15,8 +15,10 @@ import org.junit.jupiter.api.Test;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
@@ -52,8 +54,9 @@ public class GlrLablesRegexTest {
         final List<GlrToken> rawTokens = glrTokenizer.tokenize(text);
         List<GlrToken> tokens = lexer.initMorphology(rawTokens, GlrTagMapper::map);
 
-        GlrAutomation automation = new GlrAutomation(SIMPLE_GRAMMAR, "S");
-        assertThrows(GlrLabelRegexException.class, ()-> automation.parse(tokens));
+        // the grammar's regexes are compiled when the automation is built, so a regex which matches an empty string
+        // is rejected by the constructor, not by parse()
+        assertThrows(GlrLabelRegexException.class, ()-> new GlrAutomation(SIMPLE_GRAMMAR, "S"));
     }
 
     @Test
@@ -305,6 +308,18 @@ public class GlrLablesRegexTest {
         assertEquals("12", child0.children().get(0).token().value);
         assertEquals("word", child0.children().get(1).symbol());
         assertEquals("abc", child0.children().get(1).token().value);
+    }
+
+    @Test
+    public void test_regexLabel_blankInputTermNeverMatches() {
+        // compilePattern() rejects a regex which matches "" or "  ", but '^\s$' passes that check and would match a
+        // single-space token: a regex label must not match a blank token, whatever its length
+        final Pattern pattern = GlrLabels.compilePattern("^\\s$");
+        final List<GlrToken> tokens = List.of(new GlrToken("space", " ", new IndexPosition(1), " ", null));
+        final GlrLabels.LabelCheck labelCheck = new GlrLabels.LabelCheck("^\\s$", tokens, 0);
+
+        assertFalse(GlrLabels.regex_label(labelCheck));
+        assertFalse(GlrLabels.regex_label(pattern, labelCheck));
     }
 
     // TODO p0 2022-09-22 rn this order of terminals isn't working:

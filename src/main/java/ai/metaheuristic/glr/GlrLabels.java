@@ -51,7 +51,8 @@ public class GlrLabels {
             return false;
         }
         final String inputTerm = labelCheck.tokens.get(labelCheck.i).inputTerm;
-        if (inputTerm==null || inputTerm.isEmpty()) {
+        // blank, not only empty: compilePattern() keeps out a regex matching "" or "  ", yet '^\s$' would match " "
+        if (inputTerm==null || inputTerm.isBlank()) {
             return false;
         }
         Matcher m = patterns.computeIfAbsent(labelCheck.value,
@@ -60,7 +61,17 @@ public class GlrLabels {
         return b;
     }
 
-    private static Pattern compilePattern(String regex) {
+    // the same check with a pattern compiled ahead of time - GlrAutomation compiles the regexes of its grammar
+    // when it's built, so no lookup in the global cache above
+    public static boolean regex_label(Pattern pattern, LabelCheck labelCheck) {
+        final String inputTerm = labelCheck.tokens.get(labelCheck.i).inputTerm;
+        if (inputTerm==null || inputTerm.isBlank()) {
+            return false;
+        }
+        return pattern.matcher(inputTerm).find();
+    }
+
+    public static Pattern compilePattern(String regex) {
         final Pattern p = Pattern.compile(regex, Pattern.UNICODE_CASE | Pattern.UNICODE_CHARACTER_CLASS);
         if (p.matcher("").find() || p.matcher("  ").find()) {
             throw new GlrLabelRegexException("regex: " + regex + " find a positive match even empty string was provided");
