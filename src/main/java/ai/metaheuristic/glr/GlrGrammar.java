@@ -23,10 +23,12 @@ public class GlrGrammar {
                        boolean commit, @Nullable List<Map<String, List<Object>>> params, double weight){}
 
     public final List<Rule> rules = new ArrayList<>();
-    public final LinkedHashMap<String, List<Integer>> rulesForSymbol;
-    private final LinkedHashSet<String> symbols;
-    public final LinkedHashSet<String> nonterminals;
-    public final LinkedHashSet<String> terminals;
+    // looked up only - the indexes of a symbol's rules are in the rules' order
+    public final Map<String, List<Integer>> rulesForSymbol;
+    private final Set<String> symbols;
+    // looked up and walked in no particular order
+    public final Set<String> nonterminals;
+    public final Set<String> terminals;
 
     public GlrGrammar(Rule ... rules) {
         this(Arrays.stream(rules).toList());
@@ -34,14 +36,15 @@ public class GlrGrammar {
     public GlrGrammar(List<Rule> rules) {
         this.rules.addAll(rules);
 
-        this.rulesForSymbol = new LinkedHashMap<>();
-        for (Rule rule : this.rules) {
-            rulesForSymbol.computeIfAbsent(rule.leftSymbol, o->new ArrayList<>()).add(this.rules.indexOf(rule));
+        this.rulesForSymbol = new HashMap<>();
+        // the index of the loop, python's enumerate(): rules.indexOf(rule) searched the list for every rule
+        for (int i = 0; i < this.rules.size(); i++) {
+            rulesForSymbol.computeIfAbsent(this.rules.get(i).leftSymbol, o->new ArrayList<>()).add(i);
         }
-        this.symbols = new LinkedHashSet<>(allSymbols());
+        this.symbols = new HashSet<>(allSymbols());
         this.symbols.add(GlrConsts.END_OF_TOKEN_LIST);
-        this.nonterminals = this.rules.stream().map(o->o.leftSymbol).collect(Collectors.toCollection(LinkedHashSet::new));
-        this.terminals = symbols.stream().filter(o->!nonterminals.contains(o)).collect(Collectors.toCollection(LinkedHashSet::new));
+        this.nonterminals = this.rules.stream().map(o->o.leftSymbol).collect(Collectors.toCollection(HashSet::new));
+        this.terminals = symbols.stream().filter(o->!nonterminals.contains(o)).collect(Collectors.toCollection(HashSet::new));
     }
 
     public List<String> allSymbols() {

@@ -177,7 +177,7 @@ public class GlrGrammarParserTest {
         """;
 
         GlrGrammar grammar = GlrGrammarParser.parse(SIMPLE_GRAMMAR, "S");
-        List<LinkedHashMap<String, List<GlrLr.Action>>> actionTable = GlrLr.generateActionGotoTable(grammar);
+        List<Map<String, List<GlrLr.Action>>> actionTable = GlrLr.generateActionGotoTable(grammar);
 
         String expected = """
         00 = {'S': [Action(type='G', state=1, ruleIndex=None)], 'adj': [Action(type='S', state=2, ruleIndex=None)], 'CLOTHES': [Action(type='S', state=3, ruleIndex=None)]})
@@ -203,7 +203,7 @@ public class GlrGrammarParserTest {
         """;
 
         GlrGrammar grammar = GlrGrammarParser.parse(regexGrammar, "S");
-        List<LinkedHashMap<String, List<GlrLr.Action>>> actionTable = GlrLr.generateActionGotoTable(grammar);
+        List<Map<String, List<GlrLr.Action>>> actionTable = GlrLr.generateActionGotoTable(grammar);
 
         String expected = """
         00 = {'S': [Action(type='G', state=1, ruleIndex=None)], 'DAY_MONTH': [Action(type='G', state=2, ruleIndex=None)], 'word': [Action(type='S', state=3, ruleIndex=None)]})

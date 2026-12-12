@@ -50,22 +50,21 @@ public class GlrUtils {
             return symbol;
         }
 
-        LinkedHashMap<String, Object> allPairsTemp = new LinkedHashMap<>();
-        for (Map.Entry<String, List<Object>> entry : rule.params().get(i).entrySet()) {
-            for (Object o : entry.getValue()) {
-                allPairsTemp.put(entry.getKey(), o);
-            }
+        // python: sorted((k, v) for k, values in params.items() for v in values) == [('raw', True)]. The sorted pairs served
+        // that check only, and sorting the entries of a map threw ClassCastException for two label keys or more
+        // (Map.Entry isn't Comparable): a raw symbol is the one with a single pair, raw=true
+        final Map<String, List<Object>> params = rule.params().get(i);
+        int pairs = 0;
+        for (List<Object> values : params.values()) {
+            pairs += values.size();
         }
-
-        LinkedHashMap<String, Object> allPairs = new LinkedHashMap<>();
-        allPairsTemp.entrySet().stream().sorted().forEach(en->allPairs.put(en.getKey(), en.getValue()));
-
-        if (allPairs.size()==1 && Boolean.TRUE.equals(allPairs.get("raw"))) {
+        final List<Object> raw = params.get("raw");
+        if (pairs==1 && raw!=null && raw.size()==1 && Boolean.TRUE.equals(raw.getFirst())) {
             return String.format("'%s'", symbol);
         }
 
 
-        LinkedList<String> temp = new LinkedList<>();
+        List<String> temp = new ArrayList<>();
         for (Map.Entry<String, List<Object>> entry : rule.params().get(i).entrySet()) {
             for (Object o : entry.getValue()) {
                 temp.add(String.format("%s=%s", entry.getKey(), o instanceof Boolean ? entry.getKey() : o.toString()));
@@ -322,7 +321,7 @@ def format_tokens(tokens):
         }
     }
 
-    public static SortKey sort_key(List<LinkedHashMap<String, List<GlrLr.Action>>> actionGotoTable, String symbol) {
+    public static SortKey sort_key(List<Map<String, List<GlrLr.Action>>> actionGotoTable, String symbol) {
         List<GlrLr.Action> actions = actionGotoTable.stream()
                 .flatMap(o->o.entrySet().stream())
                 .filter(en->en.getKey().equals(symbol))
@@ -335,7 +334,7 @@ def format_tokens(tokens):
         return new SortKey(has_goto, min_state);
     }
 
-    public static String format_action_goto_table(List<LinkedHashMap<String, List<GlrLr.Action>>> actionGotoTable) {
+    public static String format_action_goto_table(List<Map<String, List<GlrLr.Action>>> actionGotoTable) {
         List<String[]> table = new ArrayList<>();
         final List<String> symbols = actionGotoTable.stream().flatMap(o -> o.keySet().stream()).distinct()
                 .sorted(Comparator.comparing(o -> sort_key(actionGotoTable, o))).toList();
@@ -345,19 +344,23 @@ def format_tokens(tokens):
         header.addAll(symbols);
         table.add(header.toArray(new String[]{}));
         for (int i = 0; i < actionGotoTable.size(); i++) {
-            LinkedHashMap<String, List<GlrLr.Action>> row = actionGotoTable.get(i);
+            Map<String, List<GlrLr.Action>> row = actionGotoTable.get(i);
             List<String> res = new ArrayList<>();
             res.add(Integer.toString(i));
             for (String k : symbols) {
                 if (row.containsKey(k)) {
                     List<GlrLr.Action> actions = row.get(k);
 
+                    // every action of the cell in that one cell, as python's ', '.join() did: a cell per action made the row
+                    // longer than the header, and format_table() failed on the first conflict
+                    List<String> cell = new ArrayList<>(actions.size());
                     for (GlrLr.Action action : actions) {
                         String a = action.type()!=GlrEnums.ActionType.GOTO ? action.type().code : "";
                         String s = action.state() !=null ? action.state().toString() : "";
                         String r = action.ruleIndex() !=null ? action.ruleIndex().toString() : "";
-                        res.add(String.format("%s%s%s", a,s,r));
+                        cell.add(String.format("%s%s%s", a,s,r));
                     }
+                    res.add(String.join(", ", cell));
                 }
                 else {
                     res.add("");

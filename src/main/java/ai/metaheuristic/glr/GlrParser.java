@@ -91,7 +91,7 @@ public class GlrParser {
 
     public final GlrGrammar grammar;
     private final int logLevel;
-    public final List<LinkedHashMap<String, List<GlrLr.Action>>> actionGotoTable;
+    public final List<Map<String, List<GlrLr.Action>>> actionGotoTable;
 
     // actionGotoTable with the symbols as int ids: the symbol of a token is looked up once per token, then every node
     // takes its actions by index - a String-keyed map lookup per node per pass was ~36% of the parser's CPU
@@ -111,7 +111,7 @@ public class GlrParser {
         this.logLevel = logLevel;
 
         this.symbolIds = new HashMap<>();
-        for (LinkedHashMap<String, List<GlrLr.Action>> row : actionGotoTable) {
+        for (Map<String, List<GlrLr.Action>> row : actionGotoTable) {
             for (String symbol : row.keySet()) {
                 symbolIds.putIfAbsent(symbol, symbolIds.size());
             }

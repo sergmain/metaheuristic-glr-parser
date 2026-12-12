@@ -7,6 +7,7 @@
 
 package ai.metaheuristic.glr;
 
+import ai.metaheuristic.glr.token.GlrToken;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
@@ -15,6 +16,8 @@ import org.junit.jupiter.api.parallel.ExecutionMode;
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -57,7 +60,7 @@ public class GlrLrTest {
 
 
         // [#0.3, #1.2, #3.4]
-        LinkedList<GlrLr.Item> itemset = GlrLr.uniqueAndSorted(items);
+        List<GlrLr.Item> itemset = GlrLr.uniqueAndSorted(items);
 
         Assertions.assertEquals(new GlrLr.Item(0, 3), itemset.get(0));
         Assertions.assertEquals(new GlrLr.Item(1, 2), itemset.get(1));
@@ -66,7 +69,7 @@ public class GlrLrTest {
 
     @Test
     public void test_56() {
-        List<LinkedHashMap<String, List<GlrLr.Action>>> actionTable = GlrLr.generateActionGotoTable(GlrGrammarParser.GLR_BASE_GRAMMAR);
+        List<Map<String, List<GlrLr.Action>>> actionTable = GlrLr.generateActionGotoTable(GlrGrammarParser.GLR_BASE_GRAMMAR);
 
         String[] keys = new String[] {
                 "S,Rule,word", "$,Rule,word", "word,$", "sep", "word,$",
@@ -79,7 +82,7 @@ public class GlrLrTest {
         assertEquals(17, actionTable.size());
 
         for (int i = 0; i < actionTable.size(); i++) {
-            LinkedHashMap<String, List<GlrLr.Action>> map = actionTable.get(i);
+            Map<String, List<GlrLr.Action>> map = actionTable.get(i);
             assertFalse(map.isEmpty());
             String resultKeys = String.join(",", map.keySet());
             assertEquals(keys[i], resultKeys, "i: " + i);
@@ -104,7 +107,7 @@ public class GlrLrTest {
                 new GlrGrammar.Rule(12,"Symbol", List.of("raw"), false, null, 1.0)
         );
 
-        List<LinkedHashMap<String, List<GlrLr.Action>>> actionTable = GlrLr.generateActionGotoTable(grammar);
+        List<Map<String, List<GlrLr.Action>>> actionTable = GlrLr.generateActionGotoTable(grammar);
 
         String expected = """
         00 = {'S': [Action(type='G', state=1, ruleIndex=None)], 'Rule': [Action(type='G', state=2, ruleIndex=None)], 'word': [Action(type='S', state=3, ruleIndex=None)]})
@@ -147,6 +150,28 @@ public class GlrLrTest {
         GlrLr.GenerateFollowers generateFollowers = new GlrLr.GenerateFollowers(grammar);
         assertEquals(List.of("end"), List.copyOf(generateFollowers.followers.get("A")));
         assertEquals(List.of("end"), List.copyOf(generateFollowers.followers.get("B")));
+    }
+
+    // A is used twice in one rule: each occurrence has its own follower - 'b' after the first, 'c' after the second
+    private static final GlrGrammar SYMBOL_TWICE_IN_RULE = new GlrGrammar(
+            new GlrGrammar.Rule(0, "@", List.of("S"), false, null, 1.0),
+            new GlrGrammar.Rule(1, "S", List.of("A", "b", "A", "c"), false, null, 1.0),
+            new GlrGrammar.Rule(2, "A", List.of("x"), false, null, 1.0)
+    );
+
+    @Test
+    public void test_59_followersOfSymbolUsedTwiceInRule() {
+        GlrLr.GenerateFollowers generateFollowers = new GlrLr.GenerateFollowers(SYMBOL_TWICE_IN_RULE);
+        assertEquals(Set.of("b", "c"), Set.copyOf(generateFollowers.followers.get("A")));
+    }
+
+    @Test
+    public void test_60_fullMatchOfSymbolUsedTwiceInRule() {
+        List<GlrToken> tokens = List.of(new GlrToken("x"), new GlrToken("b"), new GlrToken("x"), new GlrToken("c"),
+                new GlrToken(GlrConsts.END_OF_TOKEN_LIST));
+        // 'x b x c' is a sentence of the grammar
+        List<GlrStack.SyntaxTree> trees = new GlrParser(SYMBOL_TWICE_IN_RULE).parse(tokens, true);
+        assertEquals(1, trees.size());
     }
 
 

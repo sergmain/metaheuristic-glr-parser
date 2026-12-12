@@ -26,7 +26,8 @@ import static java.util.regex.Pattern.*;
  * Time: 9:58 PM
  */
 public class GlrSimpleRegexTokenizer implements GlrTokenizer {
-    private record SymbolGroup(String symbol, int group) {}
+    // discard: the symbol's tokens are dropped - known per group, so no set is hashed per token
+    private record SymbolGroup(String symbol, int group, boolean discard) {}
 
     private final Pattern re;
     private final LinkedHashSet<String> discardSymbols;
@@ -35,14 +36,15 @@ public class GlrSimpleRegexTokenizer implements GlrTokenizer {
     // index of the named group of every symbol, in the order of allSymbols
     private final List<SymbolGroup> symbolGroups;
 
+    // the order of symbolRegexDict is the order of the alternatives of the regex: the first symbol which matches wins
     public GlrSimpleRegexTokenizer(
-            LinkedHashMap<String, String> symbolRegexDict, @Nullable List<String> discardSymbols) {
+            SequencedMap<String, String> symbolRegexDict, @Nullable List<String> discardSymbols) {
         this(symbolRegexDict, discardSymbols, CASE_INSENSITIVE | MULTILINE | UNICODE_CASE);
     }
 
     @SuppressWarnings("WeakerAccess")
     public GlrSimpleRegexTokenizer(
-            LinkedHashMap<String, String> symbolRegexDict, @Nullable List<String> discardSymbols,
+            SequencedMap<String, String> symbolRegexDict, @Nullable List<String> discardSymbols,
             int regex_flags) {
         List<String> patterns = new ArrayList<>();
         for (Map.Entry<String, String> entry : symbolRegexDict.entrySet()) {
@@ -60,7 +62,7 @@ public class GlrSimpleRegexTokenizer implements GlrTokenizer {
         this.allSymbols.addAll(this.discardSymbols);
         this.allSymbols.addAll(this.symbols);
         final Map<String, Integer> namedGroups = this.re.namedGroups();
-        this.symbolGroups = this.allSymbols.stream().map(o -> new SymbolGroup(o, namedGroups.get(o))).toList();
+        this.symbolGroups = this.allSymbols.stream().map(o -> new SymbolGroup(o, namedGroups.get(o), this.discardSymbols.contains(o))).toList();
     }
 
     public List<GlrToken> tokenize(String text) {
@@ -79,15 +81,17 @@ public class GlrSimpleRegexTokenizer implements GlrTokenizer {
 
             String tokname = null;
             int tokgroup = -1;
+            boolean discard = false;
             for (SymbolGroup symbolGroup : symbolGroups) {
                 if (m.start(symbolGroup.group) != -1) {
                     tokname = symbolGroup.symbol;
                     tokgroup = symbolGroup.group;
+                    discard = symbolGroup.discard;
                     break;
                 }
             }
 
-            if (this.discardSymbols.contains(tokname)) {
+            if (discard) {
                 continue;
             }
             if (tokname == null) {

@@ -36,14 +36,15 @@ public class GlrLr {
     public record State(int index, List<Item> itemset, Map<String, Set<Integer>> followDict, @Nullable Integer parentStateIndex, @Nullable String parentLookahead) {}
     public record Action(GlrEnums.ActionType type, @Nullable Integer state, @Nullable Integer ruleIndex) {}
 
-    public static List<LinkedHashMap<String, List<Action>>> generateActionGotoTable(GlrGrammar grammar) {
-        List<LinkedHashMap<String, List<Action>>> result = new ArrayList<>();
+    // a row per state; the order of a row's keys is the order its actions were added in (tests compare it)
+    public static List<Map<String, List<Action>>> generateActionGotoTable(GlrGrammar grammar) {
+        List<Map<String, List<Action>>> result = new ArrayList<>();
         List<State> states = generateStateGraph(grammar);
         GenerateFollowers generateFollowers = new GenerateFollowers(grammar);
-        LinkedHashMap<String, LinkedHashSet<String>> followers = generateFollowers.followers;
+        Map<String, Set<String>> followers = generateFollowers.followers;
 
         for (State state : states) {
-            LinkedHashMap<String, List<Action>> actions = new LinkedHashMap<>();
+            Map<String, List<Action>> actions = new LinkedHashMap<>();
 
             // # Reduces
             for (Item item : state.itemset) {
@@ -85,7 +86,8 @@ public class GlrLr {
 
     public static List<State> generateStateGraph(GlrGrammar grammar) {
         List<State> states = new ArrayList<>();
-        LinkedHashMap<List<Item>, State> stateByItemset = new LinkedHashMap<>();
+        // looked up only, by an item set - the hash of a List is computed over all its items, so one lookup per item set
+        Map<List<Item>, State> stateByItemset = new HashMap<>();
         List<Item> firstItemset = closure(List.of(EMPTY_ITEM), grammar);
         firstItemset = firstItemset.stream().sorted(Comparator.comparingInt(Item::ruleIndex)).collect(Collectors.toList());
         ArrayDeque<StackRec> stack = new ArrayDeque<>();
@@ -96,26 +98,25 @@ public class GlrLr {
             Integer parentStateIndex = stackRec.index;
             String parentLookahead = stackRec.lookahead;
             List<Item> itemset = stackRec.itemset;
-            State state;
-            if (stateByItemset.containsKey(itemset)) {
+            State state = stateByItemset.get(itemset);
+            if (state!=null) {
                 if (parentStateIndex==null) {
                     throw new IllegalStateException("(parentStateIndex==null)");
                 }
                 // # State already exist, just add follow link
-                state = stateByItemset.get(itemset);
                 states.get(parentStateIndex).followDict.computeIfAbsent(parentLookahead, (o)->new HashSet<>()).add(state.index);
                 continue;
             }
             state = new State(states.size(), itemset, new LinkedHashMap<>(), parentStateIndex, parentLookahead);
             states.add(state);
-            stateByItemset.putIfAbsent(state.itemset, state);
+            stateByItemset.put(state.itemset, state);
 
             if (parentStateIndex!=null) {
                 states.get(parentStateIndex).followDict.computeIfAbsent(parentLookahead, (o)->new HashSet<>()).add(state.index);
             }
             for (Follows follows : follow(state.itemset, grammar)){
                 String lookahead = follows.lookahead;
-                LinkedList<GlrLr.Item> itemset1 = GlrLr.uniqueAndSorted(follows.item);
+                List<GlrLr.Item> itemset1 = GlrLr.uniqueAndSorted(follows.item);
                 stack.add(new StackRec(state.index, lookahead, itemset1));
             }
         }
@@ -124,8 +125,10 @@ public class GlrLr {
 
     public static class GenerateFollowers {
         public final GlrGrammar grammar;
-        public final LinkedHashMap<String, LinkedHashSet<String>> starters = new LinkedHashMap<>();
-        public final LinkedHashMap<String, LinkedHashSet<String>> followers = new LinkedHashMap<>();
+        // looked up only; a symbol's set keeps the order its members were found in - that order is the order of the
+        // keys of the action table's rows
+        public final Map<String, Set<String>> starters = new HashMap<>();
+        public final Map<String, Set<String>> followers = new HashMap<>();
 
         public GenerateFollowers(GlrGrammar grammar) {
             this.grammar = grammar;
@@ -137,8 +140,8 @@ public class GlrLr {
             }
         }
 
-        public static LinkedHashSet<String> getStarters(String symbol, GlrGrammar grammar) {
-            LinkedHashSet<String> result = new LinkedHashSet<>();
+        public static Set<String> getStarters(String symbol, GlrGrammar grammar) {
+            Set<String> result = new LinkedHashSet<>();
             for (Integer ruleIndex : grammar.rulesForSymbol.get(symbol)) {
                 GlrGrammar.Rule rule = grammar.rules.get(ruleIndex);
                 final String rightSymbol = rule.rightSymbols().get(0);
@@ -154,31 +157,36 @@ public class GlrLr {
             return result;
         }
 
-        public LinkedHashSet<String> getFollowers(String symbol, @Nullable LinkedHashSet<String> seenSymbolsTemp, GlrGrammar grammar) {
-            LinkedHashSet<String> seenSymbols = seenSymbolsTemp!=null ? seenSymbolsTemp : new LinkedHashSet<>();
+        public Set<String> getFollowers(String symbol, @Nullable Set<String> seenSymbolsTemp, GlrGrammar grammar) {
+            Set<String> seenSymbols = seenSymbolsTemp!=null ? seenSymbolsTemp : new HashSet<>();
             // a symbol is marked as seen before its rules are walked - without it A -> B -> A recurses without end
             // and every rule which ends with the symbol walks the same left symbol again
             seenSymbols.add(symbol);
-            LinkedHashSet<String> result = new LinkedHashSet<>();
+            Set<String> result = new LinkedHashSet<>();
             for (GlrGrammar.Rule rule : grammar.rules) {
 //                if isinstance(rule, set):  # TODO: remove workaround
 //                    continue
-                if (!rule.rightSymbols().contains(symbol)) {
-                    continue;
-                }
-                int index = rule.rightSymbols().indexOf(symbol);
-                if (index + 1 == rule.rightSymbols().size()) {
-                    if (!rule.leftSymbol().equals(symbol) && !seenSymbols.contains(rule.leftSymbol())) {
-                        result.addAll(getFollowers(rule.leftSymbol(), seenSymbols, grammar));
+                final List<String> rightSymbols = rule.rightSymbols();
+                // every occurrence of the symbol in the rule has a follower of its own. indexOf(), the port of Python's
+                // list.index(), found the first occurrence only: in 'S = A b A c' 'c' was never a follower of A, so
+                // there was no reduce of A before 'c' and a full match of 'x b x c' found no tree
+                for (int index = 0; index < rightSymbols.size(); index++) {
+                    if (!rightSymbols.get(index).equals(symbol)) {
+                        continue;
                     }
-                }
-                else {
-                    String next = rule.rightSymbols().get(index + 1);
-                    if (grammar.nonterminals.contains(next)) {
-                        result.addAll(starters.get(next));
+                    if (index + 1 == rightSymbols.size()) {
+                        if (!rule.leftSymbol().equals(symbol) && !seenSymbols.contains(rule.leftSymbol())) {
+                            result.addAll(getFollowers(rule.leftSymbol(), seenSymbols, grammar));
+                        }
                     }
                     else {
-                        result.add(next);
+                        String next = rightSymbols.get(index + 1);
+                        if (grammar.nonterminals.contains(next)) {
+                            result.addAll(starters.get(next));
+                        }
+                        else {
+                            result.add(next);
+                        }
                     }
                 }
             }
@@ -217,7 +225,7 @@ public class GlrLr {
         List<Item> result = new ArrayList<>();
 
         List<Item> itemsToProcess = itemset;
-        LinkedHashSet<String> visitedLookaheads = new LinkedHashSet<>();
+        Set<String> visitedLookaheads = new HashSet<>();
         while (true) {
             result.addAll(itemsToProcess);
 
@@ -300,22 +308,19 @@ public class GlrLr {
             Item item = iterateLookahead.item;
             String lookahead = iterateLookahead.lookahead;
             List<Item> tmp = closure(List.of(new Item(item.ruleIndex, item.dotPosition + 1)), grammar);
-            if (!result.containsKey(lookahead)) {
-                result.put(lookahead, new ArrayList<>());
-            }
-            result.get(lookahead).addAll(tmp);
+            result.computeIfAbsent(lookahead, o -> new ArrayList<>()).addAll(tmp);
         }
+        // the lists are this call's own - no copy of them
         for (Map.Entry<String, List<Item>> entry : result.entrySet()) {
-            list.add(new Follows(new ArrayList<>(entry.getValue()), entry.getKey()));
+            list.add(new Follows(entry.getValue(), entry.getKey()));
         }
         return list;
     }
 
 
-    public static LinkedList<Item> uniqueAndSorted(List<Item> items) {
-        LinkedHashSet<Item> itemset1 = new LinkedHashSet<>(items);
-        LinkedList<Item> itemset = new LinkedList<>();
-        itemset1.stream().sorted().collect(Collectors.toCollection(()->itemset));
-        return itemset;
+    // python's tuple(sorted(unique(items))): an array list - the item set is a key of a map and is walked, never
+    // inserted into
+    public static List<Item> uniqueAndSorted(List<Item> items) {
+        return items.stream().distinct().sorted().toList();
     }
 }

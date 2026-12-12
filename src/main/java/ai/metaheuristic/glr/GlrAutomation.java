@@ -10,11 +10,14 @@ package ai.metaheuristic.glr;
 import ai.metaheuristic.glr.token.GlrToken;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -34,7 +37,7 @@ public class GlrAutomation {
     // automation instead of the global cache in GlrLabels: its key set is closed - exactly the grammar's regexes - so
     // nothing is ever evicted or compiled later, and after the constructor it is only read (no lock, no CAS).
     // An invalid regex now fails the constructor instead of the first parse() which reaches it
-    private final LinkedHashMap<String, Pattern> regexes;
+    private final Map<String, Pattern> regexes;
     // GlrLabels.LABELS_CHECK with 'regex' bound to the precompiled patterns
     private final Map<String, Function<GlrLabels.LabelCheck, Boolean>> labelChecks;
 
@@ -50,8 +53,8 @@ public class GlrAutomation {
         this.labelChecks = initLabelChecks(regexes);
     }
 
-    private static LinkedHashMap<String, Pattern> compileRegexes(GlrGrammar grammar) {
-        final LinkedHashMap<String, Pattern> result = new LinkedHashMap<>();
+    private static Map<String, Pattern> compileRegexes(GlrGrammar grammar) {
+        final Map<String, Pattern> result = new HashMap<>();
         for (GlrGrammar.Rule rule : grammar.rules) {
             if (rule.params()==null) {
                 continue;
@@ -90,15 +93,33 @@ public class GlrAutomation {
         return result;
     }
 
-    private static void collectChildren(LinkedHashSet<GlrToken> list, GlrStack.SyntaxTree syntaxTree) {
-        if (syntaxTree.token()!=null) {
-            list.add(syntaxTree.token());
+    private static void collectLeafTokens(List<GlrToken> tokens, Set<GlrToken> seen, GlrStack.SyntaxTree syntaxTree) {
+        if (syntaxTree.token()!=null && seen.add(syntaxTree.token())) {
+            tokens.add(syntaxTree.token());
         }
-        if (syntaxTree.children()!=null && !syntaxTree.children().isEmpty()) {
+        if (syntaxTree.children()!=null) {
             for (GlrStack.SyntaxTree child : syntaxTree.children()) {
-                collectChildren(list, child);
+                collectLeafTokens(tokens, seen, child);
             }
         }
+    }
+
+    // the leaf tokens of the subtree, depth-first and each instance once, then one null when a child is a nonterminal.
+    // It's the list the LinkedHashSet gave: GlrToken has no equals(), so the set dropped only an instance met before,
+    // and the second pass over the children, collecting child.token(), added nothing but the null token of a nonterminal
+    // child. One walk now, without a linked entry per token, the stream and the copy of the set into a list
+    static List<GlrToken> collectTokens(GlrStack.SyntaxTree syntaxTree) {
+        final List<GlrToken> tokens = new ArrayList<>();
+        final Set<GlrToken> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        boolean nonterminalChild = false;
+        for (GlrStack.SyntaxTree child : syntaxTree.children()) {
+            collectLeafTokens(tokens, seen, child);
+            nonterminalChild |= child.token()==null;
+        }
+        if (nonterminalChild) {
+            tokens.add(null);
+        }
+        return tokens;
     }
 
     private static boolean validator(GlrGrammar grammar, boolean[] rulesWithLabels,
@@ -110,15 +131,7 @@ public class GlrAutomation {
             return true;
         }
         GlrGrammar.Rule rule = grammar.rules.get(syntaxTree.ruleIndex());
-        LinkedHashSet<GlrToken> set = new LinkedHashSet<>();
-        for (GlrStack.SyntaxTree child : syntaxTree.children()) {
-            collectChildren(set, child);
-        }
-        syntaxTree.children().stream()
-                .map(GlrStack.SyntaxTree::token)
-                .collect(Collectors.toCollection(()->set));
-
-        List<GlrToken> tokens = new ArrayList<>(set);
+        List<GlrToken> tokens = collectTokens(syntaxTree);
 
         for (int i = 0; i < tokens.size(); i++) {
             GlrToken token = tokens.get(i);

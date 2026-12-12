@@ -15,7 +15,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * @author Sergio Lissner
@@ -35,6 +38,32 @@ public class GlrUtilsTest {
     private static final String SIMPLE_GRAMMAR = """
         S = word<regex=(\\d{1,2})> MONTH
         """;
+
+    // a symbol with two label keys
+    @Test
+    public void test_formatSymbol_twoLabelKeys() {
+        Map<String, List<Object>> labels = new LinkedHashMap<>();
+        labels.put("gram", List.of("NOUN"));
+        labels.put("regex", List.of("^x$"));
+        GlrGrammar.Rule rule = new GlrGrammar.Rule(1, "S", List.of("noun"), false, List.of(labels), 1.0);
+
+        assertEquals("noun<gram=NOUN, regex=^x$>", GlrUtils.formatSymbol(rule, 0, "noun"));
+    }
+
+    // after 'x' both A and B can be reduced on the same lookahead: one cell, two actions
+    @Test
+    public void test_formatActionGotoTable_cellWithTwoActions() {
+        GlrGrammar grammar = GlrGrammarParser.parse("""
+            S = A
+            S = B
+            A = x
+            B = x
+            """, "S");
+        List<Map<String, List<GlrLr.Action>>> actionTable = GlrLr.generateActionGotoTable(grammar);
+
+        String table = GlrUtils.format_action_goto_table(actionTable);
+        assertTrue(table.contains("R3, R4"), table);
+    }
 
     @Test
     public void test_57() {

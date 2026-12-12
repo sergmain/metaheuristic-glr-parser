@@ -16,9 +16,11 @@ import lombok.SneakyThrows;
 
 import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.SequencedMap;
 import java.util.function.Function;
 
 /**
@@ -31,17 +33,19 @@ public class GlrMorphologyLexer {
     public static final String DICT_PATH = "/company/evo/jmorphy2/ru/pymorphy2_dicts";
 
     private final MorphAnalyzer morph;
-    private final LinkedHashMap<String, String> dictionary = new LinkedHashMap<>();
+    // normal form -> dictionary name, looked up only
+    private final Map<String, String> dictionary = new HashMap<>();
 
     public GlrMorphologyLexer() {
         this(null);
     }
 
-    public GlrMorphologyLexer(@Nullable LinkedHashMap<String, List<String>> dictionaries) {
+    // the dictionaries in order: the first one which has a word wins it (a word in two of them is an error anyway)
+    public GlrMorphologyLexer(@Nullable SequencedMap<String, List<String>> dictionaries) {
         this(dictionaries, getDefaultMorphAnalyzer());
     }
 
-    public GlrMorphologyLexer(@Nullable LinkedHashMap<String, List<String>> dictionaries, MorphAnalyzer morph) {
+    public GlrMorphologyLexer(@Nullable SequencedMap<String, List<String>> dictionaries, MorphAnalyzer morph) {
         this.morph = morph;
 
         if (dictionaries!=null) {
@@ -49,11 +53,8 @@ public class GlrMorphologyLexer {
             for (Map.Entry<String, List<String>> entry : dictionaries.entrySet()) {
                 for (String val : entry.getValue()) {
                     String value = normal(val);
-                    if (dictionary.containsKey(value)) {
+                    if (dictionary.putIfAbsent(value, entry.getKey())!=null) {
                         errors.add(String.format("Duplicate value in dictionaries %s and %s", val, value));
-                    }
-                    else {
-                        dictionary.put(value, entry.getKey());
                     }
                 }
             }
@@ -97,63 +98,60 @@ public class GlrMorphologyLexer {
         if (tokensOrigin.isEmpty()) {
             return List.of();
         }
-        List<GlrToken> tokens = checkEndingOfListPresent(tokensOrigin);
-
-        List<GlrToken> result = new ArrayList<>();
-        for (GlrToken token : tokens) {
-            if (token.symbol.equals("word")) {
-                String tokenStrValue = GlrUtils.asStringValue(token);
-                if (tokenStrValue!=null) {
-                    List<ParsedWord> morphed = morph.parse(tokenStrValue);
-                    if (!morphed.isEmpty()) {
-                        final ParsedWord parsedWord = morphed.getFirst();
-                        String value = parsedWord.normalForm;
-                        final String symbol;
-                        if (this.dictionary.containsKey(value)) {
-                            symbol = dictionary.get(value);
-                        }
-                        else {
-                            final Grammeme pos = morphed.getFirst().tag.POS;
-                            final String tag = pos != null ? mappingFunc.apply(pos.value) : null;
-                            symbol = tag != null ? tag : token.symbol;
-                        }
-                        result.add(new GlrToken(symbol, value, token.position, tokenStrValue, parsedWord.tag));
-                    }
-                    else {
-                        throw new IllegalStateException("morph didn't find word " + token.value);
-                    }
-                }
-                else {
-                    String word = token.value.toString();
-                    result.add( new GlrToken(token.symbol, token.value, token.position, word, null) );
-                }
-            }
-            else if ((token.symbol.equals("class"))) {
-                String symbol = "word";
-                String value = "<class="+token.value.getClass().getSimpleName()+'>';
-                result.add( new GlrToken(symbol, token.value, token.position, value, null) );
-            }
-            else {
-                if (!(token.value instanceof String strValue)) {
-                    throw new IllegalStateException("(!(token.getValue() instanceof String strValue))");
-                }
-                result.add( new GlrToken(token.symbol, strValue, token.position, token.value.toString(), null));
-            }
+        // python's tokens + [END] when the end is missing: the tokens are walked where they are instead of being copied
+        // into a new list first, and every token gives exactly one token of the result
+        final boolean endPresent = tokensOrigin.getLast().symbol.equals(GlrConsts.END_OF_TOKEN_LIST);
+        List<GlrToken> result = new ArrayList<>(tokensOrigin.size() + (endPresent ? 0 : 1));
+        for (GlrToken token : tokensOrigin) {
+            result.add(morphToken(token, mappingFunc));
         }
-
+        if (!endPresent) {
+            result.add(morphToken(new GlrToken(GlrConsts.END_OF_TOKEN_LIST), mappingFunc));
+        }
         return result;
     }
 
-    private static List<GlrToken> checkEndingOfListPresent(List<GlrToken> tokensOrigin) {
-        List<GlrToken> tokens;
-        if (!tokensOrigin.getLast().symbol.equals(GlrConsts.END_OF_TOKEN_LIST)) {
-            tokens = new ArrayList<>(tokensOrigin.size() + 10);
-            tokens.addAll(tokensOrigin);
-            tokens.add(new GlrToken(GlrConsts.END_OF_TOKEN_LIST));
+    @SneakyThrows
+    private GlrToken morphToken(GlrToken token, Function<String, String> mappingFunc) {
+        if (token.symbol.equals("word")) {
+            String tokenStrValue = GlrUtils.asStringValue(token);
+            if (tokenStrValue!=null) {
+                List<ParsedWord> morphed = morph.parse(tokenStrValue);
+                if (!morphed.isEmpty()) {
+                    final ParsedWord parsedWord = morphed.getFirst();
+                    String value = parsedWord.normalForm;
+                    // one lookup - containsKey() and then get() hashed the word twice
+                    final String dictionarySymbol = dictionary.get(value);
+                    final String symbol;
+                    if (dictionarySymbol!=null) {
+                        symbol = dictionarySymbol;
+                    }
+                    else {
+                        final Grammeme pos = morphed.getFirst().tag.POS;
+                        final String tag = pos != null ? mappingFunc.apply(pos.value) : null;
+                        symbol = tag != null ? tag : token.symbol;
+                    }
+                    return new GlrToken(symbol, value, token.position, tokenStrValue, parsedWord.tag);
+                }
+                else {
+                    throw new IllegalStateException("morph didn't find word " + token.value);
+                }
+            }
+            else {
+                String word = token.value.toString();
+                return new GlrToken(token.symbol, token.value, token.position, word, null);
+            }
+        }
+        else if ((token.symbol.equals("class"))) {
+            String symbol = "word";
+            String value = "<class="+token.value.getClass().getSimpleName()+'>';
+            return new GlrToken(symbol, token.value, token.position, value, null);
         }
         else {
-            tokens = new ArrayList<>(tokensOrigin);
+            if (!(token.value instanceof String strValue)) {
+                throw new IllegalStateException("(!(token.getValue() instanceof String strValue))");
+            }
+            return new GlrToken(token.symbol, strValue, token.position, token.value.toString(), null);
         }
-        return tokens;
     }
 }

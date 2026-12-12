@@ -93,7 +93,7 @@ public class GlrStack {
         }
 
         public List<StackItem> reduce(
-                List<LinkedHashMap<String, List<GlrLr.Action>>> actionGotoTable,
+                List<Map<String, List<GlrLr.Action>>> actionGotoTable,
                 GlrGrammar.Rule rule,
                 @Nullable Function<SyntaxTree, Boolean> reduceValidator) {
 

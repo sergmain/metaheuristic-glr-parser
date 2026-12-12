@@ -29,10 +29,10 @@ public class UtilsForTesing {
         }
     }
 
-    public static String actionTableAsString(List<LinkedHashMap<String, List<GlrLr.Action>>> actionTable) {
+    public static String actionTableAsString(List<Map<String, List<GlrLr.Action>>> actionTable) {
         String actual = "";
         for (int i = 0; i < actionTable.size(); i++) {
-            LinkedHashMap<String, List<GlrLr.Action>> t = actionTable.get(i);
+            Map<String, List<GlrLr.Action>> t = actionTable.get(i);
             String line = String.format("%02d = {", i);
             List<String> ss = new ArrayList<>();
             for (Map.Entry<String, List<GlrLr.Action>> en : t.entrySet()) {
